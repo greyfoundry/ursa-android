@@ -105,7 +105,8 @@ versioned release tags and updates URSA automatically, no store required.
 
 | Your Kuma looks like... | URSA handles it |
 |---|---|
-| Uptime Kuma 2.4.0-2.5.6 | ✔ verified against digest-pinned live instances |
+| Uptime Kuma 2.4.0-2.5.13 | ✔ verified against digest-pinned live instances |
+| Uptime Kuma 3.0.0-beta.4 | ✔ exact preview tested with fresh and migrated SQLite/MariaDB databases |
 | Username / password login | ✔ |
 | Two-factor (TOTP) | ✔ |
 | Several servers | ✔ switch freely |
@@ -115,8 +116,10 @@ versioned release tags and updates URSA automatically, no store required.
 | Behind a Cloudflare Tunnel | ✔ |
 | Behind Pangolin or an access proxy | ✔ up to eight encrypted custom headers per server |
 
-If your instance is reachable in a browser, URSA can talk to it - reverse proxy or
-tunnel, it's all the same standard HTTPS + WebSocket underneath.
+Use a version in the verified range for management actions. Other versions retain
+diagnostic reads, but writes stay guarded until their contracts are tested. V3
+password login saves an encrypted session cookie and restores it on reconnect;
+v2 keeps its existing JWT sessions. Upstream prereleases remain testing-only server software.
 
 ## ❤️ Support URSA
 

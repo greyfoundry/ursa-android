@@ -1093,7 +1093,7 @@ object MonitorDraftCodec {
         }
         if (definition.validation == MonitorEditorValidation.SNMP && draft.snmpFieldsEditable) {
             if (!isValidHostOrIp(draft.endpoint)) return MonitorDraftError.SNMP_HOST_INVALID
-            if (draft.snmpVersion == SnmpVersion.V3 && draft.snmpV3Username.trim().isEmpty()) {
+            if (draft.snmpVersion == SnmpVersion.V3 && draft.snmpV3Username.trim().length !in 1..255) {
                 return MonitorDraftError.SNMP_USERNAME_REQUIRED
             }
             if (draft.snmpVersion != SnmpVersion.V3 && draft.snmpCommunity.isEmpty() && !draft.snmpHasSavedCommunity) {

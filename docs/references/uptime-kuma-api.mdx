@@ -1,16 +1,17 @@
 ---
-last-updated: 2026-10-12
+last-updated: 2026-12-11
 owner: astoris
 status: stable
-source: verified from Uptime Kuma source and live 2.4.0 through 2.5.6 containers
+source: verified from Uptime Kuma source and live 2.4.0 through 2.5.13 containers
 ---
 
 ## what this is
 
 How URSA talks to an Uptime Kuma server. Kuma has no stable public API - it's a
 Socket.IO app plus a few unauthenticated REST endpoints for public status pages.
-Everything below was rechecked through tag `2.5.6` (`7ca4a3d`) and captured from
-digest-pinned official images for 2.4.0 and every 2.5.0-2.5.6 release. The
+The stable contract is verified through tag `2.5.13` (`949f45d0`) using
+digest-pinned official images for 2.4.0 and every 2.5.0-2.5.13 release. Historical
+field notes below name the version where their behavior was first captured. The
 reproducible probe is `scripts/verify-kuma-compatibility.ps1`.
 Sanitized raw captures and the complete source-derived event/route inventory live
 under gitignored `docs/kuma-notes/`. Build a thin adapter around this; expect drift
@@ -129,11 +130,11 @@ and non-empty `name`; the URL is discarded at the network boundary.
 
 ## verified compatibility matrix
 
-URSA's stable write-verified range is 2.4.0 through 2.5.6. The probe boots each
+URSA's stable write-verified range is 2.4.0 through 2.5.13. The probe boots each
 exact digest, creates an administrator, authenticates over the real Socket.IO
 polling contract, checks `info.version` and `monitorTypeList`, and removes its
 container and volume. Every image exercises the complete public-incident mutation
-lifecycle. At the 2.4.0 floor and 2.5.6 ceiling it also exercises monitor
+lifecycle. At the 2.4.0 floor and every release from 2.5.7 onward it also exercises monitor
 create/get/round-trip edit/pause/resume/delete, maintenance
 create/assign/pause/resume/delete, and Webhook notification create/delete.
 
@@ -147,17 +148,49 @@ create/assign/pause/resume/delete, and Webhook notification create/delete.
 | 2.5.4 | `sha256:917318f9d7be5257f43ba412c766a473be336eb451d70744f3b482d0c3997c0e` | 2.5.4 | yes | yes | yes |
 | 2.5.5 | `sha256:c74379ac4509ce2d2c2633f509e67003ee2e45b6e995c5e43fc101f45a0e1fbe` | 2.5.5 | yes | yes | yes |
 | 2.5.6 | `sha256:9912da7d7d9b6ddc0c2d904beb84d24689c1ed9c33b81419eb9008663a92a329` | 2.5.6 | yes | yes | yes |
+| 2.5.7 | `sha256:4b95dbe7ac5343b768f8e04e3035ccd59997872b1a35ab9b0f082d2cc279070e` | 2.5.7 | yes | yes | yes |
+| 2.5.8 | `sha256:20abea8c48a163cf0a7a5d5936ab418e4b742d908704e1f58f6c06e56a9c6b67` | 2.5.8 | yes | yes | yes |
+| 2.5.9 | `sha256:e88415a90dd2f7efecdbc18de0490aff292764a3ac471531bf1d0481725591bd` | 2.5.9 | yes | yes | yes |
+| 2.5.10 | `sha256:3256c6ae95a1d9707da05fe21c4a7f82cbc20e1f7dec8abdb301cae12cb1246f` | 2.5.10 | yes | yes | yes |
+| 2.5.11 | `sha256:7554dba313c84e44fee921ef3b5626ba1c711e412e82815e8c957517026112a9` | 2.5.11 | yes | yes | yes |
+| 2.5.12 | `sha256:8e4b6bef96417ec98a35dc103c99cc64fc229a01e584e56d95d9004d2003c02a` | 2.5.12 | yes | yes | yes |
+| 2.5.13 | `sha256:d4cc60d8f4f2b103425ae4206ddbb2f2cc8f01b3280c7b9f9b4f1a5dc9eb279e` | 2.5.13 | yes | yes | yes |
 
 Kuma 2.5.1 and 2.5.2 publish the previous release number over the socket. Their
 feature boundaries are unchanged by that ambiguity: both advertise NTP/PM2/system-service and
 neither advertises SFTP. `KumaCapabilities` therefore evaluates the reported
-stable version, not an invented tag. Missing, malformed, prerelease, older, and
-newer versions retain safe reads but are not advertised as write-verified. Known
+stable version, not an invented tag. Missing, malformed, untested prerelease, older, and
+newer versions retain safe reads but are not advertised as write-verified. The exact
+tested `3.0.0-beta.4` is the only preview exception. Known
 type-specific schemas are separately gated, so SFTP create/edit is available only
-when the server reports 2.5.4 through 2.5.6.
+when the server reports 2.5.4 through 2.5.13 or the verified preview.
 All monitor writes also require the reported version to remain inside the global
 write-verified range; a type without a special schema threshold cannot bypass that
 outer gate.
+
+### v3 authentication and migration verification
+
+The pinned beta.4 image is
+`sha256:cbd5af9b13e08da580f6cb63045f35a156334e9bd657ebad3b4a80a919dd7b93`.
+`scripts/verify_kuma_v3.py` exercises an isolated localhost QA server with
+`URSA_QA_PASSWORD` supplied through the environment. It covers username login,
+session validation and revocation, TOTP and backup-code recovery, authenticated
+Socket.IO reconnect, monitor CRUD and statistics, maintenance, notifications, and
+public incidents. The matrix includes fresh and migrated v2 databases on SQLite
+and MariaDB, with MariaDB requiring verified TLS for both normal and Better Auth pools.
+
+V3 uses `/api/auth/sign-in/username`, `/api/auth/two-factor/verify-totp`, and
+`/api/auth/get-session`, followed by a socket reconnect carrying the session cookie.
+Cookie-authenticated HTTP writes require a matching `Origin`. URSA restricts cookies
+to the configured scheme, host and port, persists only session cookies in the existing
+encrypted connection token field, and keeps 2FA challenges in memory. Passwords and
+TOTP codes remain transient. Legacy v2 JWT sessions keep the existing socket path.
+Upgrading a server from v2 to v3 requires a new sign-in; URSA does not reinterpret a
+v2 JWT as a cookie credential or silently migrate server authentication state.
+
+V3's `heartbeatLists` event batches initial rows by monitor ID. Fleet refresh waits
+for that batch before accepting a nonempty initial snapshot; subsequent individual
+heartbeat events and monitor-list updates still work normally.
 
 Keyword monitors use the ordinary `url` endpoint plus required string `keyword`
 and boolean `invertKeyword` fields. In 2.5.6, `invertKeyword = false` means the
@@ -261,8 +294,11 @@ without leading zeroes. URSA natively creates and edits v1/v2c, keeps community
 strings presence-only, and mirrors Kuma's timeout ceiling of 80% of the interval.
 Kuma 2.5.6's checker reads `snmp_v3_username`, but its monitor edit event does not
 persist the form's `snmpV3Username` and its monitor response does not return it.
-URSA therefore preserves existing v3 and unknown records opaquely and retains the
-browser escape rather than claiming a safe v3 editor.
+Kuma 2.5.13 corrects that contract: the API accepts and returns `snmpV3Username`
+while storage uses `snmp_v3_username`. Its checker uses `createV3Session` with
+`noAuthNoPriv`; it has no authentication/privacy protocol or password fields.
+URSA exposes the username on that version and retains the browser escape for
+legacy records without it and unknown protocol versions.
 
 RabbitMQ monitors use JSON-array `rabbitmqNodes`, `rabbitmqUsername`,
 `rabbitmqPassword`, and `timeout`. Kuma tries each management base URL in order and

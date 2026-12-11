@@ -1,5 +1,5 @@
 ---
-last-updated: 2026-10-13
+last-updated: 2026-12-11
 owner: astoris
 status: stable
 ---
@@ -29,7 +29,9 @@ here so the rest of the app sees clean domain models.
 - `.../core/network/ExportSafety.kt` - retains friendly server labels but replaces
   URL/IP/host-like labels with a short one-way server scope in exported documents.
 - `.../core/network/KumaCapabilities.kt` - strict stable-version parsing and the
-  live-tested 2.4.0-2.5.6 read/write and type-schema capability matrix.
+  live-tested 2.4.0-2.5.13 read/write and type-schema capability matrix.
+- `shared/src/main/kotlin/dev/astoris/ursa/core/network/KumaSessionCookies.kt` - phone/watch v3 cookie scope,
+  transient 2FA challenges, and the session-only encoding stored by ConnectionStore.
 - `.../core/network/KumaParse.kt` - pure wire→domain parsing (kotlinx, no Android
   org.json) so it is JVM-unit-testable.
 - `.../core/network/StatusPageClient.kt` - Ktor client for public status pages.
@@ -41,12 +43,12 @@ here so the rest of the app sees clean domain models.
   encrypted disk cache lives in `core/storage/FaviconStore.kt`.
 - `.../core/network/ServerWebLink.kt` - pure construction of credential-free,
   confirmed external-browser dashboard and monitor links.
-- `.../core/network/MonitorDraft.kt` - verified Kuma 2.5.6 type catalogue,
+- `.../core/network/MonitorDraft.kt` - verified Kuma 2.5.13 type catalogue,
   typed common-field validation, safe patching, create defaults, clone/preset
   sanitization, and exact push heartbeat URL construction from a cryptographically
   generated token.
 - `.../core/network/MonitorEditorRegistry.kt` - single metadata source for every
-  known 2.5.6 monitor type: verified range, native fields, sensitive fields,
+  known 2.5.13 monitor type: verified range, native fields, sensitive fields,
   defaults, validation/codec profile, field conditions/dependencies, fidelity,
   transfer eligibility, help mode, browser fallback, and the unrelated-field
   round-trip guard.
@@ -163,8 +165,11 @@ here so the rest of the app sees clean domain models.
   object when left blank; unused legacy metadata and future fields remain opaque.
   SNMPv1/v2c maps host/port, community, numeric OID, request timeout, and the shared
   JSONata comparison contract. Community strings become presence flags and blank
-  edits recover the fresh server value. SNMPv3 and unknown versions remain opaque
-  because Kuma 2.5.6 does not persist or return the v3 username through this API.
+  edits recover the fresh server value. Kuma 2.5.13 adds a round-trippable
+  `snmpV3Username`; URSA exposes its username-only `noAuthNoPriv` mode.
+  Older v3 records lacking that wire field and unknown versions remain opaque.
+  TCP TLS/STARTTLS controls are available only through Kuma 2.5.7; upstream removed
+  TCP TLS in 2.5.8, so later servers use ordinary TCP Port checks.
   RabbitMQ maps the ordered management-node URL list, username, presence-only
   password, and bounded request timeout. Kafka maps brokers, topic/message, TLS,
   auto-topic creation, connection timeout, and `None`, PLAIN, SCRAM-SHA-256,
@@ -372,8 +377,8 @@ here so the rest of the app sees clean domain models.
   matches the active server, the viewer overlays the authenticated
   `getIncidentHistory` socket result; unmatched public pages remain REST-only.
 - `MonitorRepository.addServerByToken` and `testServerToken` validate imported
-  Kuma session JWTs through `loginByToken`. API keys are deliberately not sent to
-  the socket because Kuma limits them to Prometheus HTTP Basic authentication.
+    Kuma v2 session JWTs through `loginByToken`. V3 uses password login and restores
+    its origin-scoped saved session; API-key login is not exposed by URSA.
 - Per-connection reverse-proxy headers are normalized and applied to Socket.IO
   polling/WebSocket handshakes and every authenticated request. `StatusPageClient`
   accepts the same optional headers for REST when a saved page exactly matches a
@@ -390,9 +395,10 @@ here so the rest of the app sees clean domain models.
 - Public incidents can appear in both the page payload and incident-history
   payload. `StatusPageMapper` de-duplicates them by ID, keeps active incidents
   first, and derives current monitor status from the newest returned heartbeat.
-- Reconnect: `KumaClient` keeps the JWT and silently re-emits `loginByToken` on
-  every `EVENT_CONNECT`, so a dropped socket re-authenticates itself. `disconnect()`
-  clears the JWT.
+- Reconnect: v2 silently re-emits `loginByToken`; v3 sends its scoped cookie in
+  the handshake and waits for the server's `session` event. `disconnect()` clears
+  the in-memory token and cookie jar. Persisted sessions remain encrypted in the
+  existing connection store and are validated before restoration.
 - Self-signed TLS: `KumaClient(url, insecure=true)` sets Socket.IO's
   `callFactory`/`webSocketFactory` to `TlsTrust.sessionPinnedClient()`;
   `StatusPageClient` uses a separate Ktor OkHttp client per base URL. The first

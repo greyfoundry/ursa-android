@@ -1,5 +1,5 @@
 ---
-last-updated: 2026-10-17
+last-updated: 2026-12-11
 owner: astoris
 status: stable
 ---
@@ -32,14 +32,17 @@ APK is distributed outside F-Droid.
 4. Follow the manual release checklist in `docs/infrastructure/deployment.mdx` and
    publish a normal `vX.Y.Z` tag.
 
-`AutoUpdateMode: Version` and `UpdateCheckMode: Tags ^v[0-9]` let F-Droid discover
-future version tags automatically. F-Droid then updates its own build recipe and
-builds/signs the APK independently; no GitLab action is normally required for each
-release unless its bot or maintainers report a recipe failure.
+`AutoUpdateMode: Version` lets F-Droid discover future version tags automatically.
+The local mirror restricts discovery to `Tags ^v[0-9]+\.[0-9]+\.[0-9]+$`; the external
+recipe currently uses the broader `Tags ^v[0-9]`. Check fdroiddata before introducing
+prerelease tags. For normal stable releases, no GitLab action is normally required
+unless the bot or maintainers report a recipe failure.
 
 ## Signing boundary
 
-F-Droid signs its build with the repository's established F-Droid signing identity.
-The GitHub release keystore and workflow secrets are used only for GitHub Release
-artifacts. Never copy release keys or credentials into fdroiddata, Fastlane metadata,
-screenshots, or public documentation.
+URSA uses F-Droid's reproducible-build path: F-Droid rebuilds tagged source and
+compares it with `ursa-fdroid-vX.Y.Z.apk`, then distributes the APK carrying the
+original developer's signature. `AllowedAPKSigningKeys` pins that public identity.
+The private signing key stays in the existing release signing setup. Never copy
+release keys or credentials into fdroiddata, Fastlane metadata, screenshots, or
+public documentation. See [F-Droid's reproducible-build documentation](https://f-droid.org/docs/Reproducible_Builds/).

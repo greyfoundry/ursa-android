@@ -16,6 +16,19 @@ import org.junit.Test
 
 class WearSessionTransferTest {
     @Test
+    fun cookieSessionsRequireAnUpdatedWatchAndNeverUseLegacyPairing() {
+        val transfer = requireNotNull(WearSessionTransfer.from(
+            ServerConnection("https://kuma.example.com", "admin", jwt = "kuma3:session"),
+        ))
+        assertTrue(transfer.requiresCookieSupport)
+        assertEquals(false, transfer.canUseLegacyProtocol)
+        val targets = WearProtocolRouting.plan(setOf("old", "new"), setOf("new"), transfer.canUseLegacyProtocol)
+        assertEquals(setOf("new"), targets.version2)
+        assertEquals(emptySet<String>(), targets.legacy)
+        assertEquals(setOf("old"), targets.updateRequired)
+    }
+
+    @Test
     fun createsBoundedPairingPayloadWithAccessHeaders() {
         val transfer = WearSessionTransfer.from(
             ServerConnection(

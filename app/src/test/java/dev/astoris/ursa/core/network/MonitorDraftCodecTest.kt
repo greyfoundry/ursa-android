@@ -198,6 +198,8 @@ class MonitorDraftCodecTest {
         )
         assertEquals(MonitorDraftError.SNMP_USERNAME_REQUIRED,
             MonitorDraftCodec.validate(draft.copy(snmpV3Username = " ")))
+        assertEquals(MonitorDraftError.SNMP_USERNAME_REQUIRED,
+            MonitorDraftCodec.validate(draft.copy(snmpV3Username = "x".repeat(256))))
         assertNull(MonitorDraftCodec.validate(draft))
         val payload = MonitorDraftCodec.newPayload(draft)!!
         assertEquals("operator", payload["snmpV3Username"]!!.jsonPrimitive.content)

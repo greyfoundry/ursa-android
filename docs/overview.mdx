@@ -1,5 +1,5 @@
 ---
-last-updated: 2026-10-16
+last-updated: 2026-12-11
 owner: astoris
 status: stable
 ---
@@ -128,11 +128,11 @@ and the module docs under `docs/modules/`.
   connection guidance, a manual update check, advanced
   filters with saved views, and actionable typed connection failures are complete.
 - Security posture mapped to OWASP MASVS: `docs/security.mdx`.
-- A live-tested Kuma capability matrix pins the stable 2.4.0-2.5.6 contract and
+- A live-tested Kuma capability matrix pins the stable 2.4.0-2.5.13 contract and
   version-gates SFTP and authenticated public-incident writes; see
   `docs/references/uptime-kuma-api.mdx`.
 - Native monitor editing now resolves through one registry that declares each
-  known 2.5.6 type's verified range, editable and sensitive fields, defaults,
+  known 2.5.13 type's verified range, editable and sensitive fields, defaults,
   validation/codec profile, conditional dependencies, fidelity, transfer policy,
   help mode, and browser fallback. Existing edits fetch a fresh full object and
   pass a runtime guard that rejects type drift or any unrelated-field change.
@@ -147,7 +147,8 @@ and the module docs under `docs/modules/`.
   inline protobuf, service and method, masked JSON-object body, TLS, and keyword
   match while preserving unused legacy metadata opaquely. SNMPv1/v2c monitors
   expose host/port, masked community, OID, bounded timeout, and JSONata comparison;
-  SNMPv3 stays opaque because Kuma 2.5.6 cannot round-trip its username. RabbitMQ
+  SNMPv3 exposes username-only checks on Kuma 2.5.13; legacy records lacking the
+  returned username stay opaque. RabbitMQ
   monitors expose management-node failover, masked credentials, and timeout;
   Kafka producer monitors expose brokers, topic/message, TLS, auto-topic creation,
   timeout, and every 2.5.6 SASL mechanism with presence-only secret handling. Docker

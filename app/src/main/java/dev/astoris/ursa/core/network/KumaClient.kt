@@ -64,7 +64,11 @@ class KumaClient(
 ) {
 
     private var socket: Socket? = null
-    private val sessionCookies = KumaSessionCookies(baseUrl.trimEnd('/').plus('/').toHttpUrl())
+    private val sessionCookies = KumaSessionCookies(
+        baseUrl.trimEnd('/').plus('/').toHttpUrl(),
+        headers.mapNotNull { it.normalizedOrNull() }.filter { it.name.equals("Cookie", ignoreCase = true) }
+            .joinToString("; ") { it.value },
+    )
     private val http by lazy {
         (if (insecure) TlsTrust.sessionPinnedClient() else OkHttpClient()).newBuilder()
             .cookieJar(sessionCookies)
@@ -73,7 +77,7 @@ class KumaClient(
             .readTimeout(60, TimeUnit.SECONDS)
             .build()
     }
-    private var betterAuth: Boolean? = null
+    @Volatile private var betterAuth: Boolean? = null
 
     /** Last known JWT, kept so we can silently re-authenticate after a reconnect. */
     @Volatile private var jwt: String? = null
@@ -170,6 +174,7 @@ class KumaClient(
         }
         s.on(Socket.EVENT_DISCONNECT) { _ -> _state.value = ConnectionState.Disconnected }
         s.on("session") { _ ->
+            betterAuth = true
             _failure.value = null
             _state.value = ConnectionState.Authenticated
         }
@@ -197,8 +202,9 @@ class KumaClient(
                 payload?.let {
                     _monitors.value = withKnownStatus(KumaParse.monitorList(it))
                     // v3 sends initial statuses in a later batch; fleet clients must wait for it.
-                    _monitorListReady.value = _monitorListReady.value || _monitors.value.isEmpty() ||
-                        jwt?.let(KumaSessionCookies::isSession) != true
+                    _monitorListReady.value = MonitorStatusMerge.listReady(
+                        _monitorListReady.value, _monitors.value.isEmpty(), betterAuth == true,
+                    )
                 }
             }
         }

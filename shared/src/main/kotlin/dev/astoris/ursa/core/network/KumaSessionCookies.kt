@@ -7,11 +7,14 @@ import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
 
-/** Per-connection cookies; only the session credential enters the existing encrypted token store. */
-internal class KumaSessionCookies(private val origin: HttpUrl) : CookieJar {
+/** Shared phone/watch cookies; only the session credential enters the existing encrypted token store. */
+internal class KumaSessionCookies(private val origin: HttpUrl, proxyCookieHeader: String = "") : CookieJar {
     @Serializable
     private data class SavedSession(val origin: String, val cookies: List<String>)
     private val cookies = mutableListOf<Cookie>()
+    private val proxyCookies = proxyCookieHeader.split(';').mapNotNull { Cookie.parse(origin, it.trim()) }
+        .filter { it.name !in AUTH_COOKIES }
+        .map { Cookie.Builder().name(it.name).value(it.value).hostOnlyDomain(origin.host).path("/").build() }
 
     @Synchronized
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
@@ -24,7 +27,7 @@ internal class KumaSessionCookies(private val origin: HttpUrl) : CookieJar {
 
     @Synchronized
     override fun loadForRequest(url: HttpUrl): List<Cookie> =
-        if (sameOrigin(url)) cookies.filter { it.matches(url) && it.expiresAt > System.currentTimeMillis() }
+        if (sameOrigin(url)) (cookies + proxyCookies).filter { it.matches(url) && it.expiresAt > System.currentTimeMillis() }
         else emptyList()
 
     @Synchronized

@@ -2382,7 +2382,7 @@ private fun SnmpFields(
     if (draft.snmpVersion == SnmpVersion.V3) {
         OutlinedTextField(
             value = draft.snmpV3Username,
-            onValueChange = { onDraftChange(draft.copy(snmpV3Username = it.take(2_000))) },
+            onValueChange = { onDraftChange(draft.copy(snmpV3Username = it.take(255))) },
             label = { Text(stringResource(R.string.monitor_snmp_v3_username)) },
             supportingText = { Text(stringResource(R.string.monitor_snmp_v3_help)) },
             singleLine = true,

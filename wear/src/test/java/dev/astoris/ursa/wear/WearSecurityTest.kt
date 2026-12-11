@@ -1,6 +1,9 @@
 package dev.astoris.ursa.wear
 
 import com.google.crypto.tink.subtle.AesGcmJce
+import dev.astoris.ursa.core.network.KumaSessionCookies
+import okhttp3.Cookie
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -8,6 +11,26 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class WearSecurityTest {
+    @Test
+    fun phoneCookieSessionRestoresOnWatchWithProxyHeadersAndOriginIsolation() {
+        val origin = "https://kuma.example/".toHttpUrl()
+        val phone = KumaSessionCookies(origin)
+        phone.saveFromResponse(origin, listOf(Cookie.parse(origin,
+            "better-auth.session_token=fixture; Path=/; Secure; HttpOnly")!!))
+        val payload = WearPairingPayload.parseVersion2(WearPairingPayload(
+            serverUrl = origin.toString().trimEnd('/'),
+            sessionToken = phone.sessionToken()!!,
+            serverName = "Fixture",
+            protocolVersion = WearPairingPayload.CURRENT_PROTOCOL_VERSION,
+            policyVersion = WearPairingPayload.CURRENT_POLICY_VERSION,
+        ).encode())!!
+        val watch = KumaSessionCookies(origin, "proxy=fixture")
+        assertTrue(watch.restore(payload.sessionToken))
+        assertEquals(setOf("better-auth.session_token", "proxy"), watch.loadForRequest(origin).map { it.name }.toSet())
+        assertTrue(watch.loadForRequest("https://other.example/".toHttpUrl()).isEmpty())
+        assertFalse(KumaSessionCookies("https://other.example/".toHttpUrl()).restore(payload.sessionToken))
+    }
+
     @Test
     fun sessionTokenRoundTripsWithoutPlaintextStorage() {
         val aead = AesGcmJce(ByteArray(32) { it.toByte() })

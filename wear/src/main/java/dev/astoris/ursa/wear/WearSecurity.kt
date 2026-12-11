@@ -1,6 +1,7 @@
 package dev.astoris.ursa.wear
 
 import android.content.Context
+import dev.astoris.ursa.core.network.KumaSessionCookies
 import com.google.crypto.tink.Aead
 import com.google.crypto.tink.KeyTemplate
 import com.google.crypto.tink.RegistryConfiguration
@@ -27,6 +28,8 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.put
 import org.json.JSONObject
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
 
 object WearSecretCodec {
     private val aad = "ursa-wear-session".encodeToByteArray()
@@ -244,47 +247,54 @@ object WearActionClient {
         if (!config.allows(action)) {
             return WearActionResult(false, R.string.action_not_allowed)
         }
-        return withTimeoutOrNull(ACTION_TIMEOUT_MS) {
-            suspendCancellableCoroutine { continuation ->
-                val finished = AtomicBoolean(false)
-                val socket = try {
-                    IO.socket(
-                        serverUrl,
-                        IO.Options().apply {
-                            transports = arrayOf("polling", "websocket")
-                            reconnection = false
-                            timeout = CONNECT_TIMEOUT_MS
-                            extraHeaders = config.headers
-                                .mapNotNull(WearActionHeader::normalizedOrNull)
-                                .associate { it.name to listOf(it.value) }
-                        },
-                    )
-                } catch (_: Exception) {
-                    continuation.resume(WearActionResult(false, R.string.action_invalid_server))
-                    return@suspendCancellableCoroutine
-                }
-
-                fun finish(result: WearActionResult) {
-                    if (finished.compareAndSet(false, true)) {
-                        socket.off()
-                        socket.disconnect()
-                        if (continuation.isActive) continuation.resume(result)
+        val origin = "$serverUrl/".toHttpUrlOrNull()
+            ?: return WearActionResult(false, R.string.action_invalid_server)
+        val cookieSession = KumaSessionCookies.isSession(config.sessionToken.trim())
+        val cookies = KumaSessionCookies(origin, config.headers
+            .filter { it.name.equals("Cookie", ignoreCase = true) }.joinToString("; ") { it.value })
+        if (cookieSession && !cookies.restore(config.sessionToken.trim())) {
+            return WearActionResult(false, R.string.action_session_rejected)
+        }
+        val http = OkHttpClient.Builder().cookieJar(cookies)
+            .followRedirects(false).followSslRedirects(false).build()
+        return try {
+            withTimeoutOrNull(ACTION_TIMEOUT_MS) {
+                suspendCancellableCoroutine { continuation ->
+                    val finished = AtomicBoolean(false)
+                    val socket = try {
+                        IO.socket(
+                            serverUrl,
+                            IO.Options().apply {
+                                transports = arrayOf("polling", "websocket")
+                                reconnection = false
+                                timeout = CONNECT_TIMEOUT_MS
+                                callFactory = http
+                                webSocketFactory = http
+                                extraHeaders = config.headers
+                                    .mapNotNull(WearActionHeader::normalizedOrNull)
+                                    .associate { it.name to listOf(it.value) }
+                            },
+                        )
+                    } catch (_: Exception) {
+                        continuation.resume(WearActionResult(false, R.string.action_invalid_server))
+                        return@suspendCancellableCoroutine
                     }
-                }
 
-                continuation.invokeOnCancellation {
-                    if (finished.compareAndSet(false, true)) {
-                        socket.off()
-                        socket.disconnect()
-                    }
-                }
-                socket.on(Socket.EVENT_CONNECT) {
-                    socket.emit("loginByToken", config.sessionToken.trim(), Ack { loginArgs ->
-                        val login = loginArgs.getOrNull(0) as? JSONObject
-                        if (login?.optBoolean("ok") != true) {
-                            finish(WearActionResult(false, R.string.action_session_rejected))
-                            return@Ack
+                    fun finish(result: WearActionResult) {
+                        if (finished.compareAndSet(false, true)) {
+                            socket.off()
+                            socket.disconnect()
+                            if (continuation.isActive) continuation.resume(result)
                         }
+                    }
+
+                    continuation.invokeOnCancellation {
+                        if (finished.compareAndSet(false, true)) {
+                            socket.off()
+                            socket.disconnect()
+                        }
+                    }
+                    fun performAction() {
                         socket.emit(action.eventName, monitorId, Ack { actionArgs ->
                             val response = actionArgs.getOrNull(0) as? JSONObject
                             val success = response?.optBoolean("ok") == true
@@ -297,14 +307,34 @@ object WearActionClient {
                                 ),
                             )
                         })
-                    })
+                    }
+                    socket.once("session") {
+                        if (cookieSession) performAction()
+                    }
+                    socket.on("loginRequired") {
+                        if (cookieSession) finish(WearActionResult(false, R.string.action_session_rejected))
+                    }
+                    socket.on(Socket.EVENT_CONNECT) {
+                        if (cookieSession) return@on
+                        socket.emit("loginByToken", config.sessionToken.trim(), Ack { loginArgs ->
+                            val login = loginArgs.getOrNull(0) as? JSONObject
+                            if (login?.optBoolean("ok") != true) {
+                                finish(WearActionResult(false, R.string.action_session_rejected))
+                                return@Ack
+                            }
+                            performAction()
+                        })
+                    }
+                    socket.on(Socket.EVENT_CONNECT_ERROR) {
+                        finish(WearActionResult(false, R.string.action_unreachable))
+                    }
+                    socket.connect()
                 }
-                socket.on(Socket.EVENT_CONNECT_ERROR) {
-                    finish(WearActionResult(false, R.string.action_unreachable))
-                }
-                socket.connect()
-            }
-        } ?: WearActionResult(false, R.string.action_timeout)
+            } ?: WearActionResult(false, R.string.action_timeout)
+        } finally {
+            http.connectionPool.evictAll()
+            http.dispatcher.executorService.shutdown()
+        }
     }
 
     private const val CONNECT_TIMEOUT_MS = 8_000L

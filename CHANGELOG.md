@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+## [1.3.5](https://github.com/greyfoundry/ursa-android/compare/v1.3.4...v1.3.5) (2026-12-11)
+
+### Added
+
+* Verify stable Uptime Kuma releases through 2.5.13 and the exact 3.0.0-beta.4
+  preview, including fresh and migrated SQLite and TLS-required MariaDB instances.
+* Support v3 password/TOTP login and encrypted cookie-session restoration while
+  preserving v2 JWT login, saved connections, proxy headers and TLS settings.
+* Support v3 private Wear actions with shared cookie validation; pairing requires
+  an updated watch and never sends v3 sessions to legacy receivers.
+* Configure Kuma's username-only SNMPv3 checks on servers with the corrected API.
+
+### Fixed
+
+* Let widgets retain up to twelve selected monitors and show more rows as they
+  grow, including the reported nine-monitor layout. Fix a crash on widget deletion.
+* Restore widget setup and reconfiguration on Android 12+ by removing an obsolete
+  resource override that hid the source/monitor picker.
+* Require app-lock authentication before widget configuration loads private names.
+* Wait for v3's initial heartbeat batch before saving fleet status, and merge
+  the newest heartbeat after login instead of showing stale Pending states.
+* Hide TCP TLS/STARTTLS controls on Kuma 2.5.8 and later, where upstream removed them.
+* Refresh dependencies, compatibility documentation and manual release guidance.
+
+Performance and Baseline Profile measurements are opt-in and were not run for this release.
+
 ## [1.3.4](https://github.com/greyfoundry/ursa-android/compare/v1.3.3...v1.3.4) (2026-10-17)
 
 ### Added

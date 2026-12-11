@@ -64,7 +64,11 @@ def main() -> int:
     build = builds[0]
     require(build.get("versionName") == version_name, "Build versionName differs from app versionName")
     require(build.get("versionCode") == version_code, "Build versionCode differs from app versionCode")
-    require(re.fullmatch(r"[0-9a-f]{40}", str(build.get("commit", ""))) is not None, "Build commit must be a full SHA")
+    build_ref = str(build.get("commit", ""))
+    require(
+        build_ref == f"v{version_name}" or re.fullmatch(r"[0-9a-f]{40}", build_ref) is not None,
+        "Build commit must be the matching stable release tag or a full SHA",
+    )
     require(build.get("subdir") == "app", "Build subdir must be app")
     require(build.get("gradle") == ["fdroid"], "Build must use the fdroid Gradle flavor")
 

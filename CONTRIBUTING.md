@@ -21,7 +21,7 @@ By participating you agree to our [Code of Conduct](CODE_OF_CONDUCT.md).
 URSA is intentionally focused on monitoring and incident response. Core viewing,
 UnifiedPush, native Android surfaces, monitor and maintenance management, public
 status pages, advanced fleet dashboards, and the Wear OS companion are implemented.
-Every monitor type in the verified Uptime Kuma 2.5.6 catalogue has a native safe
+Every monitor type in the verified Uptime Kuma 2.5.13 catalogue has a native safe
 editing boundary or an explicit browser fallback. Broad server administration and
 raw configuration editing remain deliberate boundaries. Check the public roadmap
 before proposing a large surface.
@@ -59,6 +59,15 @@ local-network permission prompt. DNS-SD discovery uses the scoped system picker 
 does not request broad access by itself.
 
 ## Git hooks (required)
+
+Compatibility changes must preserve v2 connections and unknown monitor fields.
+Test stable releases with `scripts/verify-kuma-compatibility.ps1`; use
+`scripts/verify_kuma_v3.py` only against isolated localhost QA instances, with
+`URSA_QA_PASSWORD` supplied locally. The exact beta.4 preview is explicitly tested;
+do not infer support for another prerelease from its major version.
+
+Run performance measurements and Baseline Profile generation only when explicitly
+requested by the maintainer. Ordinary build, unit-test and lint gates still apply.
 
 URSA keeps committed files to ASCII punctuation (use `-`, not an em-dash or
 en-dash). A shared hook enforces this. Enable it once after cloning:

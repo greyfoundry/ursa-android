@@ -2,7 +2,7 @@
 
 Build specification for package `dev.astoris.ursa`.
 
-Status: Implemented and verified against live Uptime Kuma 2.4.0-2.5.6.
+Status: Implemented and verified against live Uptime Kuma 2.4.0-2.5.13.
 Stack: Kotlin, Jetpack Compose, native Android, and a separate native Wear OS module.
 
 ## Product boundary
@@ -64,8 +64,8 @@ snake/camel naming splits, and double-encoded configuration, belongs in
 |---|---|
 | Kotlin | 2.4.21 |
 | Compose BOM | 2026.09.00 |
-| Android Gradle Plugin | 9.4.1 |
-| Gradle | 9.8.1 |
+| Android Gradle Plugin | 9.5.1 |
+| Gradle | 9.9.3 |
 | compileSdk / targetSdk | 37 / 37 |
 | phone minSdk | 26 |
 | Wear minSdk | 30 |

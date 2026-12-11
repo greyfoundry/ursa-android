@@ -8,6 +8,17 @@ import org.junit.Test
 class KumaSessionCookiesTest {
     private val origin = "https://kuma.example/".toHttpUrl()
 
+    @Test fun preservesAccessProxyCookiesAlongsideTheServerSessionWithoutPersistingThemTwice() {
+        val jar = KumaSessionCookies(origin, "proxy_access=proxy-secret; better-auth.session_token=untrusted")
+        jar.saveFromResponse(origin, listOf(Cookie.parse(origin,
+            "better-auth.session_token=server-secret; Path=/; Secure; HttpOnly")!!))
+        val sent = jar.loadForRequest(origin).associate { it.name to it.value }
+        assertEquals("proxy-secret", sent["proxy_access"])
+        assertEquals("server-secret", sent["better-auth.session_token"])
+        assertFalse(jar.sessionToken()!!.contains("proxy-secret"))
+        assertTrue(jar.loadForRequest("https://other.example/".toHttpUrl()).isEmpty())
+    }
+
     @Test fun persistsOnlySessionAndScopesItToTheConnectionOrigin() {
         val jar = KumaSessionCookies(origin)
         jar.saveFromResponse(origin, listOf(
@@ -33,9 +44,9 @@ class KumaSessionCookiesTest {
         val jar = KumaSessionCookies(origin)
         listOf(
             "legacy.jwt", "kuma3:invalid", "kuma3:[]", "kuma3:${"x".repeat(16_384)}",
-            "kuma3:[\"better-auth.session_token=secret; Domain=other.example; Path=/\"]",
-            "kuma3:[\"better-auth.session_token=secret; Max-Age=0; Path=/\"]",
-            "kuma3:[\"unrelated=secret; Path=/\"]",
+            """kuma3:{"origin":"https://kuma.example/","cookies":["better-auth.session_token=secret; Domain=other.example; Path=/"]}""",
+            """kuma3:{"origin":"https://kuma.example/","cookies":["better-auth.session_token=secret; Max-Age=0; Path=/"]}""",
+            """kuma3:{"origin":"https://kuma.example/","cookies":["unrelated=secret; Path=/"]}""",
         ).forEach { assertFalse(it.take(40), jar.restore(it)) }
     }
 }

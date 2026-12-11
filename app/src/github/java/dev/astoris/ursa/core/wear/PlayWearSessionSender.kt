@@ -14,7 +14,11 @@ class PlayWearSessionSender : WearSessionSender {
     ): WearSessionSendResult {
         val capabilityClient = Wearable.getCapabilityClient(context)
         val version2 = capabilityClient
-            .getCapability(WearSessionTransfer.V2_CAPABILITY, CapabilityClient.FILTER_REACHABLE)
+            .getCapability(
+                if (transfer.requiresCookieSupport) WearSessionTransfer.COOKIE_CAPABILITY
+                else WearSessionTransfer.V2_CAPABILITY,
+                CapabilityClient.FILTER_REACHABLE,
+            )
             .awaitResult()
         val version1 = capabilityClient
             .getCapability(WearSessionTransfer.V1_CAPABILITY, CapabilityClient.FILTER_REACHABLE)

@@ -446,7 +446,7 @@
         <item quantity="other">Sent to %1$d reachable watches.</item>
     </plurals>
     <string name="settings_wear_no_watch">No reachable paired URSA watch was found.</string>
-    <string name="settings_wear_update_required">Update the URSA watch app before pairing a restricted access profile.</string>
+    <string name="settings_wear_update_required">Update the URSA watch app before pairing this server session or access profile.</string>
     <string name="settings_wear_failed">The watch session could not be sent.</string>
     <string name="settings_wear_clear">Clear watch session</string>
     <string name="settings_wear_clear_confirm_title">Clear the private watch session?</string>
@@ -1392,7 +1392,7 @@
     <string name="monitor_snmp_title">SNMP query</string>
     <string name="monitor_snmp_v3_username">SNMPv3 username</string>
     <string name="monitor_snmp_v3_help">Kuma supports username-only SNMPv3 (noAuthNoPriv). Authentication and privacy passwords are not supported by the server.</string>
-    <string name="monitor_error_snmp_username">Enter an SNMPv3 username.</string>
+    <string name="monitor_error_snmp_username">Enter an SNMPv3 username of 1 to 255 characters.</string>
     <string name="monitor_snmp_version">SNMP version</string>
     <string name="monitor_snmp_version_1" tools:ignore="Typos">SNMPv1</string>
     <string name="monitor_snmp_version_2c">SNMPv2c</string>

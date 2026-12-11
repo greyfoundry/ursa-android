@@ -8,6 +8,14 @@ import org.junit.Assert.assertSame
 import org.junit.Test
 
 class MonitorStatusMergeTest {
+    @Test
+    fun cookieSessionWaitsForInitialHeartbeatBatchBeforeTokenPersistence() {
+        assertEquals(false, MonitorStatusMerge.listReady(false, false, true))
+        assertEquals(true, MonitorStatusMerge.listReady(true, false, true))
+        assertEquals(true, MonitorStatusMerge.listReady(false, true, true))
+        assertEquals(true, MonitorStatusMerge.listReady(false, false, false))
+    }
+
     private fun monitor(id: Int, status: MonitorStatus = MonitorStatus.PENDING) =
         Monitor(id = id, name = "M$id", url = null, type = "http", active = true, status = status)
 
