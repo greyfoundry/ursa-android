@@ -1,5 +1,5 @@
 ---
-last-updated: 2026-10-15
+last-updated: 2026-12-11
 owner: astoris
 status: stable
 ---
@@ -48,6 +48,12 @@ password or session token on the watch.
   server URL, bounded token, display name, at most eight validated access headers,
   and a versioned set of client-side action capabilities. Header values reject CR/LF
   and are never rendered.
+- V2 sessions use Socket.IO JWT login. The verified v3 preview uses the same
+  origin-scoped cookie adapter as the phone, compiled from `shared/src/main/kotlin`.
+  Actions wait for the server's authenticated session event; malformed, expired,
+  or foreign-origin cookies are rejected. Proxy cookies are retained and redirects
+  are disabled. V3 pairing requires the additional `ursa_session_cookie_receiver`
+  capability and never falls back to a legacy watch; update both APKs together.
 - The phone uses an ephemeral Data Layer message to reachable nodes advertising the
   exact URSA capability. Wear OS enforces matching package name and signing identity.
   There is no vendor account, relay, persistent DataItem, or cloud copy.

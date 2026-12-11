@@ -1,5 +1,5 @@
 ---
-last-updated: 2026-10-16
+last-updated: 2026-12-11
 owner: astoris
 status: stable
 ---
@@ -175,8 +175,9 @@ route stack while screens migrate incrementally.
   result conditions stay unchanged and retain the browser editor escape.
   Saved gRPC request bodies are likewise never prefilled; the body must be a JSON
   object when created or replaced, while blank edits retain the saved value.
-  SNMP community strings follow the same masked-retention rule. Existing SNMPv3 and
-  unknown versions show a browser-only compatibility notice and remain unchanged.
+  SNMP community strings follow the same masked-retention rule. On Kuma 2.5.13,
+  SNMPv3 exposes the server's username-only mode. Older records without a returned
+  username and unknown versions retain the browser-only compatibility notice.
   RabbitMQ passwords and Kafka SASL secrets also remain blank with saved-value
   notices; AWS session tokens can be explicitly removed. Broker/node lists use one
   endpoint per line and preserve order while rejecting unusable addresses.
@@ -234,11 +235,18 @@ route stack while screens migrate incrementally.
   announcements, section headings, and reduced-motion-aware press feedback.
 - `.../ui/settings/SettingsScreen.kt`, `.../ui/lock/`, `.../ui/push/PushScreen.kt`,
   `.../ui/widget/`, `.../ui/tile/` - settings, app lock, push setup, QS tile, and
-  exact-size Glance widgets. Widgets choose up to six rows from a private server
+  exact-size Glance widgets. Widgets choose up to twelve rows from a private server
   or saved public page, retain encrypted per-instance configuration/snapshots,
   put active down/pending checks first, show an urgent count and freshness beside
   status/latency/uptime/recent checks, refresh on demand, and deep-link back to
-  their validated server or page. The tile reads the existing encrypted fleet
+  their validated server or page. Small widgets bound rows to available height;
+  tall widgets can show all nine monitors from the reported capacity case.
+  Larger selections use compact rows without per-row history or the summary line.
+  Widget deletion removes its encrypted configuration through Glance's suspend
+  lifecycle callback. One provider resource keeps setup/reconfiguration available
+  on newer Android versions. With app lock enabled, configuration requires the
+  existing biometric/device-credential proof before loading names or cached status
+  and closes when backgrounded. The tile reads the existing encrypted fleet
   cache without opening sockets, distinguishes urgent/offline/stale/maintenance,
   and opens the affected server's guarded attention filter.
 - Notifications exposes a per-monitor explanation of the effective alert mode,

@@ -68,7 +68,8 @@ data class KumaCompatibility(
  */
 object KumaCapabilities {
     val VERIFIED_MIN = KumaVersion(2, 4, 0)
-    val VERIFIED_MAX = KumaVersion(2, 5, 6)
+    val VERIFIED_MAX = KumaVersion(2, 5, 13)
+    const val VERIFIED_PREVIEW = "3.0.0-beta.4"
 
     private const val MAX_REPORTED_VERSION_LENGTH = 64
 
@@ -90,7 +91,8 @@ object KumaCapabilities {
                 tier = KumaCompatibilityTier.AWAITING_VERSION,
                 features = setOf(KumaFeature.CORE_READS),
             )
-        val version = KumaVersion.parse(reported)
+        val verifiedPreview = reported == VERIFIED_PREVIEW
+        val version = (if (verifiedPreview) KumaVersion(3, 0, 0) else KumaVersion.parse(reported))
             ?: return KumaCompatibility(
                 reportedVersion = reported,
                 version = null,
@@ -98,6 +100,7 @@ object KumaCapabilities {
                 features = setOf(KumaFeature.CORE_READS),
             )
         val tier = when {
+            verifiedPreview -> KumaCompatibilityTier.VERIFIED
             version < VERIFIED_MIN -> KumaCompatibilityTier.UNVERIFIED_OLDER
             version > VERIFIED_MAX -> KumaCompatibilityTier.UNVERIFIED_NEWER
             else -> KumaCompatibilityTier.VERIFIED

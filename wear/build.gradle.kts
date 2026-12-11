@@ -15,8 +15,8 @@ android {
         targetSdk = 37
         // Literal, matching the app module. The watch app is sideloaded, not on
         // F-Droid, so its versionCode is bumped by hand alongside the app.
-        versionCode = 10304
-        versionName = "1.3.4"
+        versionCode = 10305
+        versionName = "1.3.5"
     }
 
     // Release signing mirrors the app module: the keystore from CI secrets when present,
@@ -59,6 +59,9 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+    sourceSets.named("main") {
+        kotlin.directories.add("../shared/src/main/kotlin")
     }
 
     // Match the app: drop the AGP "Dependency metadata" signing block for F-Droid.

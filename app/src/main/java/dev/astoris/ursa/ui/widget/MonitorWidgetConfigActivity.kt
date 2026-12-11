@@ -41,6 +41,7 @@ import dev.astoris.ursa.ui.components.accessibilityHeading
 import dev.astoris.ursa.core.network.StatusPageClient
 import dev.astoris.ursa.core.storage.ConnectionStore
 import dev.astoris.ursa.core.storage.DisplayPreferenceStore
+import dev.astoris.ursa.core.storage.LockStore
 import dev.astoris.ursa.core.storage.MonitorCacheStore
 import dev.astoris.ursa.core.storage.StatusPageStore
 import dev.astoris.ursa.core.storage.shouldSecure
@@ -49,6 +50,7 @@ import dev.astoris.ursa.data.model.SavedStatusPage
 import dev.astoris.ursa.data.model.ServerConnection
 import dev.astoris.ursa.data.model.StatusPageView
 import dev.astoris.ursa.ui.theme.UrsaTheme
+import dev.astoris.ursa.ui.lock.BiometricGate
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -79,6 +81,7 @@ class MonitorWidgetConfigActivity : FragmentActivity() {
     private lateinit var widgetStore: WidgetStore
     private var widgetId = AppWidgetManager.INVALID_APPWIDGET_ID
     private var publicView: StatusPageView? = null
+    private var authenticated = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -117,7 +120,20 @@ class MonitorWidgetConfigActivity : FragmentActivity() {
                 )
             }
         }
-        lifecycleScope.launch { load() }
+        LockStore.load(this)
+        if (LockStore.enabled.value) {
+            BiometricGate.prompt(this, onSuccess = {
+                authenticated = true
+                lifecycleScope.launch { load() }
+            }, onError = { finish() })
+        } else {
+            lifecycleScope.launch { load() }
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        if (authenticated && LockStore.enabled.value) finish()
     }
 
     private suspend fun load() {
@@ -292,6 +308,17 @@ private fun WidgetConfigScreen(
             }
             Text(
                 stringResource(R.string.widget_config_refresh_guidance),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                stringResource(
+                    if (state.source == WidgetSource.PRIVATE_SERVER) {
+                        R.string.widget_config_private_help
+                    } else {
+                        R.string.widget_config_public_help
+                    },
+                ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

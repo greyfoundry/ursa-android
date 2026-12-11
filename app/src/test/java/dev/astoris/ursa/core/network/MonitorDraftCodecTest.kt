@@ -3,6 +3,8 @@ package dev.astoris.ursa.core.network
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -164,8 +166,8 @@ class MonitorDraftCodecTest {
     }
 
     @Test
-    fun snmpV3AndUnknownVersionsStayOpaque() {
-        listOf("3", "future").forEach { version ->
+    fun snmpUnknownVersionsStayOpaque() {
+        listOf("future").forEach { version ->
             val raw = Json.parseToJsonElement(
                 """{
                     "id":64,"type":"snmp","name":"Router","hostname":"router","port":161,
@@ -184,6 +186,30 @@ class MonitorDraftCodecTest {
             assertEquals(raw["snmp_v3_username"], retained["snmp_v3_username"])
             assertEquals(raw["snmpOid"], retained["snmpOid"])
         }
+    }
+
+    @Test
+    fun snmpV3UsernameRoundTripsWithoutCommunityAndPreservesFutureSecurity() {
+        val draft = MonitorDraft.create("snmp").copy(
+            name = "Router", endpoint = "router", port = 161,
+            snmpVersion = SnmpVersion.V3, snmpV3Username = " operator ",
+            snmpOid = "1.3.6.1.2.1.1.1.0", snmpTimeoutSeconds = "5",
+            jsonQueryExpression = "$", jsonQueryOperator = "contains", jsonQueryExpectedValue = "Linux",
+        )
+        assertEquals(MonitorDraftError.SNMP_USERNAME_REQUIRED,
+            MonitorDraftCodec.validate(draft.copy(snmpV3Username = " ")))
+        assertEquals(MonitorDraftError.SNMP_USERNAME_REQUIRED,
+            MonitorDraftCodec.validate(draft.copy(snmpV3Username = "x".repeat(256))))
+        assertNull(MonitorDraftCodec.validate(draft))
+        val payload = MonitorDraftCodec.newPayload(draft)!!
+        assertEquals("operator", payload["snmpV3Username"]!!.jsonPrimitive.content)
+        val raw = JsonObject(payload + mapOf("id" to JsonPrimitive(64), "futurePrivacy" to JsonPrimitive("opaque")))
+        val loaded = MonitorDraftCodec.from(raw)!!
+        assertTrue(loaded.snmpFieldsEditable)
+        assertEquals("operator", loaded.snmpV3Username)
+        val edited = MonitorDraftCodec.safeExistingPayload(raw, loaded.copy(name = "Renamed"))!!
+        assertEquals(raw["snmpV3Username"], edited["snmpV3Username"])
+        assertEquals(raw["futurePrivacy"], edited["futurePrivacy"])
     }
 
     @Test
@@ -1135,6 +1161,85 @@ class MonitorDraftCodecTest {
             assertEquals(raw["smtpSecurity"], updated["smtpSecurity"])
             assertEquals(raw["futureTls"], updated["futureTls"])
         }
+    }
+
+    @Test
+    fun newTcpPayloadMapsTlsAndExpectedAlertFields() {
+        val draft = MonitorDraft.create("port").copy(
+            name = "Secure IMAP",
+            endpoint = "imap.example.net",
+            port = 143,
+            smtpSecurityMode = SmtpSecurityMode.STARTTLS,
+            tcpExpiryNotification = true,
+            tcpExpectedTlsAlert = TcpExpectedTlsAlert.CERTIFICATE_REQUIRED,
+        )
+
+        assertNull(MonitorDraftCodec.validate(draft))
+        val payload = MonitorDraftCodec.newPayload(draft)
+
+        assertEquals("port", payload["type"]!!.jsonPrimitive.content)
+        assertEquals("starttls", payload["smtpSecurity"]!!.jsonPrimitive.content)
+        assertEquals(true, payload["expiryNotification"]!!.jsonPrimitive.booleanOrNull)
+        assertEquals("certificate_required", payload["expectedTlsAlert"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun tcpEditChangesOnlyDeclaredTlsFields() {
+        val raw = Json.parseToJsonElement(
+            """{
+                "id":46,"type":"port","name":"IMAP","hostname":"imap.internal","port":143,
+                "interval":60,"retryInterval":60,"resendInterval":0,"maxretries":2,"active":true,
+                "notificationIDList":{},"smtpSecurity":"nostarttls","expiryNotification":false,
+                "expectedTlsAlert":"none","futureTcp":{"minimum":"TLSv1.3"}
+            }""",
+        ).jsonObject
+        val loaded = MonitorDraftCodec.from(raw)!!
+
+        assertEquals(SmtpSecurityMode.PLAINTEXT, loaded.smtpSecurityMode)
+        assertEquals(TcpExpectedTlsAlert.NONE, loaded.tcpExpectedTlsAlert)
+        val updated = MonitorDraftCodec.safeExistingPayload(
+            raw,
+            loaded.copy(
+                smtpSecurityMode = SmtpSecurityMode.SMTPS,
+                tcpExpiryNotification = true,
+                tcpExpectedTlsAlert = TcpExpectedTlsAlert.BAD_CERTIFICATE,
+            ),
+        )!!
+        assertEquals("secure", updated["smtpSecurity"]!!.jsonPrimitive.content)
+        assertEquals(true, updated["expiryNotification"]!!.jsonPrimitive.booleanOrNull)
+        assertEquals("bad_certificate", updated["expectedTlsAlert"]!!.jsonPrimitive.content)
+        assertEquals(raw["futureTcp"], updated["futureTcp"])
+    }
+
+    @Test
+    fun missingAndUnknownTcpTlsValuesRemainSafe() {
+        val legacy = Json.parseToJsonElement(
+            """{
+                "id":47,"type":"port","name":"Legacy","hostname":"legacy.internal","port":80,
+                "interval":60,"retryInterval":60,"resendInterval":0,"maxretries":0,"active":true,
+                "notificationIDList":{},"futureTcp":true
+            }""",
+        ).jsonObject
+        val legacyDraft = MonitorDraftCodec.from(legacy)!!
+        assertEquals(SmtpSecurityMode.PLAINTEXT, legacyDraft.smtpSecurityMode)
+        assertEquals(TcpExpectedTlsAlert.NONE, legacyDraft.tcpExpectedTlsAlert)
+
+        val future = Json.parseToJsonElement(
+            """{
+                "id":48,"type":"port","name":"Future","hostname":"future.internal","port":443,
+                "interval":60,"retryInterval":60,"resendInterval":0,"maxretries":0,"active":true,
+                "notificationIDList":{},"smtpSecurity":"future-tls","expiryNotification":true,
+                "expectedTlsAlert":"future-alert","futureTcp":true
+            }""",
+        ).jsonObject
+        val futureDraft = MonitorDraftCodec.from(future)!!
+        assertFalse(futureDraft.tcpTlsFieldsEditable)
+        val updated = MonitorDraftCodec.safeExistingPayload(future, futureDraft.copy(name = "Renamed"))!!
+        assertEquals("Renamed", updated["name"]!!.jsonPrimitive.content)
+        assertEquals(future["smtpSecurity"], updated["smtpSecurity"])
+        assertEquals(future["expiryNotification"], updated["expiryNotification"])
+        assertEquals(future["expectedTlsAlert"], updated["expectedTlsAlert"])
+        assertEquals(future["futureTcp"], updated["futureTcp"])
     }
 
     @Test

@@ -1,0 +1,8 @@
+URSA 1.3.5 verifies Kuma through 2.5.13 and the exact v3 beta.4 preview.
+
+- Adds v3 password/TOTP login, encrypted reconnection and Wear actions.
+- Adds username-only SNMPv3 configuration where Kuma supports it.
+- Widgets show up to 12 monitors as resized, restore Android 12+ setup and fix deletion crashes.
+- Fixes stale monitor status after login and v3 fleet refresh timing.
+- Hides TCP TLS controls removed upstream in Kuma 2.5.8.
+- Refreshes dependencies and documentation.

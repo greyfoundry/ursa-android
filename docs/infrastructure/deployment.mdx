@@ -1,5 +1,5 @@
 ---
-last-updated: 2026-10-16
+last-updated: 2026-12-11
 owner: astoris
 status: in-flux
 ---
@@ -34,14 +34,16 @@ export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"
 2. Run the local build, tests, lint, F-Droid metadata validator, screenshot
    baseline validator, and immutable Action-pin validator. Merge only after the
    hosted checks pass.
-3. Create the `vX.Y.Z` tag and GitHub release from the release merge commit.
+3. Create the `vX.Y.Z` tag and a draft GitHub release from the release merge commit.
 4. Run the **Release artifacts** workflow with that existing tag. It uploads the
    signed GitHub phone APK, the reproducible F-Droid phone APK, the GitHub Wear APK,
    CycloneDX SBOMs, checksums, and provenance.
 5. Download the assets and verify the checksums, APK signatures/version metadata,
-   and attestations. F-Droid discovers the version tag automatically.
-6. Install and smoke the published phone APK, then run the exact-release performance
-   suite described in `docs/modules/performance.mdx` and commit its bounded results.
+   and attestations. Publish the draft only after its assets are complete.
+   F-Droid discovers the version tag automatically.
+6. Install and smoke the released phone APK. Run performance or Baseline Profile
+   measurements only when the maintainer explicitly requests them; they are not
+   automatic release steps.
 
 **release screenshots**
 - Regenerate README and F-Droid screenshots only after feature and UI work is
@@ -52,7 +54,7 @@ export JAVA_HOME="/c/Program Files/Android/Android Studio/jbr"
 
 ## gotchas
 
-- First build downloads Gradle 9.8.1 plus AGP/dependencies - slow once, cached
+- First build downloads the pinned Gradle distribution plus AGP/dependencies - slow once, cached
   after.
 - Use `--no-daemon` in CI/headless to avoid lingering daemons on Windows.
 - The `fdroid` flavor contains no Play Services declarations, sender, or Wear listener.

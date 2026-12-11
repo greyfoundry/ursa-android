@@ -33,6 +33,15 @@ import kotlinx.serialization.json.longOrNull
  */
 object KumaParse {
 
+    /** v3 batches the latest heartbeat for each monitor at login. */
+    fun beatLists(obj: JsonObject): Map<Int, List<Heartbeat>> = buildMap {
+        for ((key, value) in obj) {
+            val id = key.toIntOrNull()?.takeIf { it > 0 } ?: continue
+            val rows = value as? JsonArray ?: continue
+            put(id, beatRows(rows).filter { it.monitorId == id })
+        }
+    }
+
     /** Public server metadata emitted by Kuma's unauthenticated `info` event. */
     fun serverVersion(obj: JsonObject): String? =
         (obj["version"] as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf(String::isNotEmpty)

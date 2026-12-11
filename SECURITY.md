@@ -5,6 +5,11 @@ little as possible and encrypts credentials at rest. The full security posture,
 mapped to the OWASP Mobile Application Security Verification Standard (MASVS), is
 documented in [docs/security.mdx](docs/security.mdx).
 
+Saved authentication uses encrypted v2 JWTs or origin-scoped v3 session cookies;
+passwords and TOTP codes are not persisted. Redirects are disabled for authentication
+requests, and self-signed certificates still require explicit per-server trust.
+Only the tested stable range and explicitly verified preview gain management capabilities.
+
 ## Reporting a vulnerability
 
 Please report security issues privately. Do not open a public issue, pull

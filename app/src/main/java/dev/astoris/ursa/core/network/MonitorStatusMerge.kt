@@ -5,6 +5,10 @@ import dev.astoris.ursa.data.model.Monitor
 
 /** Status rules for monitor lists and beat histories. Kept free of the socket so that tests can reach them. */
 internal object MonitorStatusMerge {
+    // Cookie-authenticated sockets can deliver the list before the HTTP login returns its token.
+    fun listReady(previouslyReady: Boolean, empty: Boolean, cookieSession: Boolean): Boolean =
+        previouslyReady || empty || !cookieSession
+
     /**
      * Sets the status and ping from the newest beat. The newest row of a heartbeatList is the
      * monitor's current state; without this the monitor stays PENDING until its next live

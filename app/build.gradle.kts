@@ -17,8 +17,8 @@ android {
         // Literal versionName/versionCode so F-Droid's parser can read them for
         // auto-update (it cannot evaluate variables or arithmetic). Update both
         // by hand for each release (major*10000 + minor*100 + patch).
-        versionCode = 10304
-        versionName = "1.3.4"
+        versionCode = 10305
+        versionName = "1.3.5"
     }
 
     // Release signing: uses the keystore from CI secrets when present, otherwise
@@ -70,6 +70,9 @@ android {
 
     sourceSets.named("github") {
         kotlin.directories.add("src/github/java")
+    }
+    sourceSets.named("main") {
+        kotlin.directories.add("../shared/src/main/kotlin")
     }
 
     // F-Droid rejects the AGP "Dependency metadata" signing block that Google adds to

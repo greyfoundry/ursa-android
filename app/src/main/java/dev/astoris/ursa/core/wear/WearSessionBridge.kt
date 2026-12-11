@@ -3,6 +3,7 @@ package dev.astoris.ursa.core.wear
 import android.content.Context
 import dev.astoris.ursa.core.access.AccessPolicy
 import dev.astoris.ursa.core.network.ConnectionTransportPolicy
+import dev.astoris.ursa.core.network.KumaSessionCookies
 import dev.astoris.ursa.data.model.AccessCapability
 import dev.astoris.ursa.data.model.AccessProfile
 import dev.astoris.ursa.data.model.RequestHeader
@@ -55,7 +56,8 @@ class WearSessionTransfer private constructor(
         })
     }.toString().encodeToByteArray()
 
-    val canUseLegacyProtocol: Boolean get() = accessProfile == AccessProfile.MANAGE
+    val requiresCookieSupport: Boolean get() = KumaSessionCookies.isSession(sessionToken)
+    val canUseLegacyProtocol: Boolean get() = accessProfile == AccessProfile.MANAGE && !requiresCookieSupport
 
     companion object {
         const val V1_MESSAGE_PATH = "/ursa/session/v1"
@@ -63,6 +65,7 @@ class WearSessionTransfer private constructor(
         const val CLEAR_MESSAGE_PATH = "/ursa/session/clear/v1"
         const val V1_CAPABILITY = "ursa_session_receiver"
         const val V2_CAPABILITY = "ursa_session_receiver_v2"
+        const val COOKIE_CAPABILITY = "ursa_session_cookie_receiver"
         const val PROTOCOL_VERSION = 2
         const val POLICY_VERSION = 1
         const val MAX_MESSAGE_BYTES = 16_384

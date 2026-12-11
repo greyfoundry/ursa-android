@@ -12,6 +12,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 METADATA_PATH = ROOT / "fdroid" / "dev.astoris.ursa.yml"
 GRADLE_PATH = ROOT / "app" / "build.gradle.kts"
+STABLE_TAG_PATTERN = r"^v[0-9]+\.[0-9]+\.[0-9]+$"
 
 
 def require(condition: bool, message: str) -> None:
@@ -40,8 +41,13 @@ def main() -> int:
     )
     require(metadata.get("AutoUpdateMode") == "Version", "AutoUpdateMode must be Version")
     require(
-        str(metadata.get("UpdateCheckMode", "")).startswith("Tags ^v[0-9]"),
-        "UpdateCheckMode must track vX.Y.Z tags",
+        metadata.get("UpdateCheckMode") == f"Tags {STABLE_TAG_PATTERN}",
+        "UpdateCheckMode must track exact stable vX.Y.Z tags",
+    )
+    require(re.fullmatch(STABLE_TAG_PATTERN, f"v{version_name}") is not None, "Stable release tag pattern is invalid")
+    require(
+        re.fullmatch(STABLE_TAG_PATTERN, f"beta/{version_name}-1") is None,
+        "Beta tags must not match the F-Droid stable tag pattern",
     )
     require(metadata.get("CurrentVersion") == version_name, "CurrentVersion differs from app versionName")
     require(
@@ -58,7 +64,11 @@ def main() -> int:
     build = builds[0]
     require(build.get("versionName") == version_name, "Build versionName differs from app versionName")
     require(build.get("versionCode") == version_code, "Build versionCode differs from app versionCode")
-    require(re.fullmatch(r"[0-9a-f]{40}", str(build.get("commit", ""))) is not None, "Build commit must be a full SHA")
+    build_ref = str(build.get("commit", ""))
+    require(
+        build_ref == f"v{version_name}" or re.fullmatch(r"[0-9a-f]{40}", build_ref) is not None,
+        "Build commit must be the matching stable release tag or a full SHA",
+    )
     require(build.get("subdir") == "app", "Build subdir must be app")
     require(build.get("gradle") == ["fdroid"], "Build must use the fdroid Gradle flavor")
 

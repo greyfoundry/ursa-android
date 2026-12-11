@@ -1,5 +1,5 @@
 ---
-last-updated: 2026-10-16
+last-updated: 2026-12-11
 owner: astoris
 status: in-flux
 ---
@@ -44,8 +44,10 @@ Reference: https://mas.owasp.org/ (MASVS / MASTG).
   ordinary monitoring screens remain available for support screenshots.
 - **Treat server versions as untrusted input.** Kuma's authenticated version string
   is parsed strictly against a live-tested capability matrix. Missing, malformed,
-  prerelease, older, and newer values do not gain version-specific write schemas;
-  SFTP writes require the verified 2.5.4-2.5.6 contract.
+  untested prerelease, older, and newer values do not gain version-specific write schemas.
+  The exact live-tested 3.0.0-beta.4 preview is explicitly allowlisted; other v3
+  versions are not inferred compatible. SFTP writes require verified 2.5.4-2.5.13
+  or the verified preview contract.
 - **Treat imported documents as untrusted input.** Monitor CSV/TXT import is
   size/row/field bounded, uses a strict parser and header allowlist, rejects secret
   and assignment columns, validates through the current server's editor registry,
