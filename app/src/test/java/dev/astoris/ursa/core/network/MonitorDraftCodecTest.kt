@@ -3,6 +3,7 @@ package dev.astoris.ursa.core.network
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -165,8 +166,8 @@ class MonitorDraftCodecTest {
     }
 
     @Test
-    fun snmpV3AndUnknownVersionsStayOpaque() {
-        listOf("3", "future").forEach { version ->
+    fun snmpUnknownVersionsStayOpaque() {
+        listOf("future").forEach { version ->
             val raw = Json.parseToJsonElement(
                 """{
                     "id":64,"type":"snmp","name":"Router","hostname":"router","port":161,
@@ -185,6 +186,28 @@ class MonitorDraftCodecTest {
             assertEquals(raw["snmp_v3_username"], retained["snmp_v3_username"])
             assertEquals(raw["snmpOid"], retained["snmpOid"])
         }
+    }
+
+    @Test
+    fun snmpV3UsernameRoundTripsWithoutCommunityAndPreservesFutureSecurity() {
+        val draft = MonitorDraft.create("snmp").copy(
+            name = "Router", endpoint = "router", port = 161,
+            snmpVersion = SnmpVersion.V3, snmpV3Username = " operator ",
+            snmpOid = "1.3.6.1.2.1.1.1.0", snmpTimeoutSeconds = "5",
+            jsonQueryExpression = "$", jsonQueryOperator = "contains", jsonQueryExpectedValue = "Linux",
+        )
+        assertEquals(MonitorDraftError.SNMP_USERNAME_REQUIRED,
+            MonitorDraftCodec.validate(draft.copy(snmpV3Username = " ")))
+        assertNull(MonitorDraftCodec.validate(draft))
+        val payload = MonitorDraftCodec.newPayload(draft)!!
+        assertEquals("operator", payload["snmpV3Username"]!!.jsonPrimitive.content)
+        val raw = JsonObject(payload + mapOf("id" to JsonPrimitive(64), "futurePrivacy" to JsonPrimitive("opaque")))
+        val loaded = MonitorDraftCodec.from(raw)!!
+        assertTrue(loaded.snmpFieldsEditable)
+        assertEquals("operator", loaded.snmpV3Username)
+        val edited = MonitorDraftCodec.safeExistingPayload(raw, loaded.copy(name = "Renamed"))!!
+        assertEquals(raw["snmpV3Username"], edited["snmpV3Username"])
+        assertEquals(raw["futurePrivacy"], edited["futurePrivacy"])
     }
 
     @Test

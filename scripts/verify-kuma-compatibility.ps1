@@ -17,7 +17,13 @@ $images = @(
     [pscustomobject]@{ Version = "2.5.4"; ReportedVersion = "2.5.4"; Digest = "sha256:917318f9d7be5257f43ba412c766a473be336eb451d70744f3b482d0c3997c0e" },
     [pscustomobject]@{ Version = "2.5.5"; ReportedVersion = "2.5.5"; Digest = "sha256:c74379ac4509ce2d2c2633f509e67003ee2e45b6e995c5e43fc101f45a0e1fbe" },
     [pscustomobject]@{ Version = "2.5.6"; ReportedVersion = "2.5.6"; Digest = "sha256:9912da7d7d9b6ddc0c2d904beb84d24689c1ed9c33b81419eb9008663a92a329" },
-    [pscustomobject]@{ Version = "2.5.7"; ReportedVersion = "2.5.7"; Digest = "sha256:4b95dbe7ac5343b768f8e04e3035ccd59997872b1a35ab9b0f082d2cc279070e" }
+    [pscustomobject]@{ Version = "2.5.7"; ReportedVersion = "2.5.7"; Digest = "sha256:4b95dbe7ac5343b768f8e04e3035ccd59997872b1a35ab9b0f082d2cc279070e" },
+    [pscustomobject]@{ Version = "2.5.8"; ReportedVersion = "2.5.8"; Digest = "sha256:20abea8c48a163cf0a7a5d5936ab418e4b742d908704e1f58f6c06e56a9c6b67" },
+    [pscustomobject]@{ Version = "2.5.9"; ReportedVersion = "2.5.9"; Digest = "sha256:e88415a90dd2f7efecdbc18de0490aff292764a3ac471531bf1d0481725591bd" },
+    [pscustomobject]@{ Version = "2.5.10"; ReportedVersion = "2.5.10"; Digest = "sha256:3256c6ae95a1d9707da05fe21c4a7f82cbc20e1f7dec8abdb301cae12cb1246f" },
+    [pscustomobject]@{ Version = "2.5.11"; ReportedVersion = "2.5.11"; Digest = "sha256:7554dba313c84e44fee921ef3b5626ba1c711e412e82815e8c957517026112a9" },
+    [pscustomobject]@{ Version = "2.5.12"; ReportedVersion = "2.5.12"; Digest = "sha256:8e4b6bef96417ec98a35dc103c99cc64fc229a01e584e56d95d9004d2003c02a" },
+    [pscustomobject]@{ Version = "2.5.13"; ReportedVersion = "2.5.13"; Digest = "sha256:d4cc60d8f4f2b103425ae4206ddbb2f2cc8f01b3280c7b9f9b4f1a5dc9eb279e" }
 )
 
 $recordSeparator = [char]0x1e
@@ -39,6 +45,14 @@ function Send-PollingPacket {
     param([Parameter(Mandatory)][string]$Packet)
     Invoke-WebRequest -UseBasicParsing -Method Post -ContentType "text/plain;charset=UTF-8" `
         -Body $Packet -Uri "$socketBase/socket.io/?EIO=4&transport=polling&sid=$socketId" | Out-Null
+}
+
+function Remove-ProbeResources {
+    param([string]$Container, [string]$Volume)
+    $containers = @(Invoke-Docker @("container", "ls", "-a", "--format", "{{.Names}}"))
+    if ($containers -contains $Container) { Invoke-Docker @("rm", "-f", $Container) | Out-Null }
+    $volumes = @(Invoke-Docker @("volume", "ls", "--format", "{{.Name}}"))
+    if ($volumes -contains $Volume) { Invoke-Docker @("volume", "rm", $Volume) | Out-Null }
 }
 
 function Receive-PollingPackets {
@@ -302,8 +316,7 @@ foreach ($image in $images) {
     $container = "ursa-kuma-matrix-$suffix"
     $volume = "$container-data"
     $reference = "louislam/uptime-kuma@$($image.Digest)"
-    & docker rm -f $container 2>$null | Out-Null
-    & docker volume rm $volume 2>$null | Out-Null
+    Remove-ProbeResources $container $volume
     try {
         Invoke-Docker @("pull", $reference) | Out-Null
         Invoke-Docker @("volume", "create", $volume) | Out-Null
@@ -347,7 +360,7 @@ foreach ($image in $images) {
             $incidentWrites = "passed"
         }
         $writes = "not-run"
-        if (($image.Version -eq "2.4.0" -or $image.Version -eq "2.5.7") -and -not $SkipWriteProbe) {
+        if (($image.Version -eq "2.4.0" -or [version]$image.Version -ge [version]"2.5.7") -and -not $SkipWriteProbe) {
             Invoke-CoreWriteProbe
             $writes = "passed"
         }
@@ -367,8 +380,7 @@ foreach ($image in $images) {
             TcpSslRetries = $tcpRetries
         }
     } finally {
-        & docker rm -f $container 2>$null | Out-Null
-        & docker volume rm $volume 2>$null | Out-Null
+        Remove-ProbeResources $container $volume
     }
 }
 

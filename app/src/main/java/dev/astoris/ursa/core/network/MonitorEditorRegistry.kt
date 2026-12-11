@@ -77,6 +77,7 @@ enum class MonitorEditorField {
     GRPC_BODY,
     GRPC_ENABLE_TLS,
     SNMP_VERSION,
+    SNMP_V3_USERNAME,
     SNMP_COMMUNITY,
     SNMP_OID,
     SNMP_TIMEOUT,
@@ -219,7 +220,7 @@ data class MonitorEditorDefinition(
         val version = compatibility.version ?: return false
         return compatibility.writesVerified &&
             version >= verifiedMin &&
-            version <= verifiedMax &&
+            (version <= verifiedMax || compatibility.reportedVersion == KumaCapabilities.VERIFIED_PREVIEW) &&
             compatibility.supportsMonitorSchema(type)
     }
 
@@ -565,6 +566,7 @@ object MonitorEditorRegistry {
             validation = MonitorEditorValidation.SNMP,
             extraFields = setOf(
                 MonitorEditorField.SNMP_VERSION,
+                MonitorEditorField.SNMP_V3_USERNAME,
                 MonitorEditorField.SNMP_COMMUNITY,
                 MonitorEditorField.SNMP_OID,
                 MonitorEditorField.SNMP_TIMEOUT,
@@ -1055,6 +1057,7 @@ object MonitorRoundTripGuard {
                 addAll(
                     setOf(
                         "snmpVersion",
+                        "snmpV3Username",
                         "radiusPassword",
                         "snmpOid",
                         "timeout",

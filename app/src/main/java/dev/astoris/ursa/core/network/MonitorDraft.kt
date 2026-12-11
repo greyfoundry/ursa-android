@@ -344,6 +344,7 @@ data class MonitorDraft(
     val snmpVersion: SnmpVersion = SnmpVersion.V2C,
     val snmpFieldsEditable: Boolean = true,
     val snmpCommunity: String = "",
+    val snmpV3Username: String = "",
     val snmpHasSavedCommunity: Boolean = false,
     val snmpOid: String = "",
     val snmpTimeoutSeconds: String = "48",
@@ -622,6 +623,7 @@ enum class MonitorDraftError {
     GRPC_BODY_INVALID,
     SNMP_HOST_INVALID,
     SNMP_COMMUNITY_REQUIRED,
+    SNMP_USERNAME_REQUIRED,
     SNMP_OID_INVALID,
     SNMP_TIMEOUT_INVALID,
     BROKER_TIMEOUT_INVALID,
@@ -841,7 +843,9 @@ object MonitorDraftCodec {
             grpcEnableTls = type == "grpc-keyword" && raw.boolean("grpcEnableTls"),
             snmpVersion = snmpVersion,
             snmpFieldsEditable = type != "snmp" ||
-                rawSnmpVersion == null || snmpVersion == SnmpVersion.V1 || snmpVersion == SnmpVersion.V2C,
+                rawSnmpVersion == null || snmpVersion == SnmpVersion.V1 || snmpVersion == SnmpVersion.V2C ||
+                (snmpVersion == SnmpVersion.V3 && raw["snmpV3Username"] != null),
+            snmpV3Username = if (type == "snmp") raw.string("snmpV3Username").orEmpty() else "",
             snmpHasSavedCommunity = type == "snmp" && raw.string("radiusPassword")?.isNotEmpty() == true,
             snmpOid = if (type == "snmp") raw.string("snmpOid").orEmpty() else "",
             snmpTimeoutSeconds = if (type == "snmp") {
@@ -1089,7 +1093,10 @@ object MonitorDraftCodec {
         }
         if (definition.validation == MonitorEditorValidation.SNMP && draft.snmpFieldsEditable) {
             if (!isValidHostOrIp(draft.endpoint)) return MonitorDraftError.SNMP_HOST_INVALID
-            if (draft.snmpCommunity.isEmpty() && !draft.snmpHasSavedCommunity) {
+            if (draft.snmpVersion == SnmpVersion.V3 && draft.snmpV3Username.trim().isEmpty()) {
+                return MonitorDraftError.SNMP_USERNAME_REQUIRED
+            }
+            if (draft.snmpVersion != SnmpVersion.V3 && draft.snmpCommunity.isEmpty() && !draft.snmpHasSavedCommunity) {
                 return MonitorDraftError.SNMP_COMMUNITY_REQUIRED
             }
             if (!SNMP_OID.matches(draft.snmpOid.trim())) return MonitorDraftError.SNMP_OID_INVALID
@@ -1479,6 +1486,7 @@ object MonitorDraftCodec {
             return
         }
         values["snmpVersion"] = JsonPrimitive(draft.snmpVersion.wireValue)
+        values["snmpV3Username"] = JsonPrimitive(draft.snmpV3Username.trim())
         values["radiusPassword"] = JsonPrimitive(
             draft.snmpCommunity.ifEmpty { existing?.string("radiusPassword").orEmpty() },
         )

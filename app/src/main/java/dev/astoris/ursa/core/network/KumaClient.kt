@@ -25,6 +25,8 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
@@ -32,6 +34,13 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import org.json.JSONObject
 import java.util.UUID
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import kotlin.coroutines.resume
 
 enum class ConnectionState {
@@ -55,6 +64,16 @@ class KumaClient(
 ) {
 
     private var socket: Socket? = null
+    private val sessionCookies = KumaSessionCookies(baseUrl.trimEnd('/').plus('/').toHttpUrl())
+    private val http by lazy {
+        (if (insecure) TlsTrust.sessionPinnedClient() else OkHttpClient()).newBuilder()
+            .cookieJar(sessionCookies)
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .readTimeout(60, TimeUnit.SECONDS)
+            .build()
+    }
+    private var betterAuth: Boolean? = null
 
     /** Last known JWT, kept so we can silently re-authenticate after a reconnect. */
     @Volatile private var jwt: String? = null
@@ -107,11 +126,8 @@ class KumaClient(
             extraHeaders = headers.mapNotNull { it.normalizedOrNull() }
                 .associate { it.name to listOf(it.value) }
         }
-        if (insecure) {
-            val ok = TlsTrust.sessionPinnedClient()
-            opts.callFactory = ok
-            opts.webSocketFactory = ok
-        }
+        opts.callFactory = http
+        opts.webSocketFactory = http
         val s = try {
             IO.socket(baseUrl, opts)
         } catch (e: Exception) {
@@ -127,10 +143,12 @@ class KumaClient(
     private fun wireEvents(s: Socket) {
         s.on(Socket.EVENT_CONNECT) { _ ->
             _failure.value = null
+            _monitorListReady.value = false
             _state.value = ConnectionState.Connected
             // On (re)connect, silently re-authenticate if we already have a token so a
             // dropped socket doesn't kick the user back to the login screen.
             jwt?.let { token ->
+                if (KumaSessionCookies.isSession(token)) return@let
                 s.emit("loginByToken", token, Ack { args ->
                     if ((args.getOrNull(0) as? JSONObject)?.optBoolean("ok") == true) {
                         _state.value = ConnectionState.Authenticated
@@ -151,6 +169,16 @@ class KumaClient(
             _state.value = ConnectionState.Error
         }
         s.on(Socket.EVENT_DISCONNECT) { _ -> _state.value = ConnectionState.Disconnected }
+        s.on("session") { _ ->
+            _failure.value = null
+            _state.value = ConnectionState.Authenticated
+        }
+        s.on("loginRequired") { _ ->
+            if (jwt?.let(KumaSessionCookies::isSession) == true) {
+                _failure.value = ConnectionFailureReason.AUTHENTICATION
+                _state.value = ConnectionState.AuthenticationFailed
+            }
+        }
 
         s.on("info") { args ->
             args.jsonAt(0)?.let { info ->
@@ -168,7 +196,9 @@ class KumaClient(
             } else {
                 payload?.let {
                     _monitors.value = withKnownStatus(KumaParse.monitorList(it))
-                    _monitorListReady.value = true
+                    // v3 sends initial statuses in a later batch; fleet clients must wait for it.
+                    _monitorListReady.value = _monitorListReady.value || _monitors.value.isEmpty() ||
+                        jwt?.let(KumaSessionCookies::isSession) != true
                 }
             }
         }
@@ -220,6 +250,17 @@ class KumaClient(
             }
         }
 
+        s.on("heartbeatLists") { args ->
+            args.jsonAt(0)?.let { payload ->
+                val histories = KumaParse.beatLists(payload)
+                _beatHistory.update { it + histories }
+                histories.forEach { (id, rows) ->
+                    updateMonitor(id) { MonitorStatusMerge.withNewestBeat(it, rows) }
+                }
+                _monitorListReady.value = true
+            }
+        }
+
         // POSITIONAL events: (monitorID, value...) - NOT objects
         s.on("avgPing") { args ->
             val id = KumaParse.positionalInt(args.getOrNull(0)) ?: return@on
@@ -250,6 +291,7 @@ class KumaClient(
         emitAck("setup", username, password)?.optBoolean("ok") == true
 
     suspend fun login(username: String, password: String, token: String = ""): LoginResult {
+        if (usesBetterAuth()) return loginBetterAuth(username, password, token)
         val payload = JSONObject()
             .put("username", username)
             .put("password", password)
@@ -275,6 +317,14 @@ class KumaClient(
     }
 
     suspend fun loginByToken(token: String): Boolean {
+        if (KumaSessionCookies.isSession(token)) {
+            if (!sessionCookies.restore(token) || authRequest("get-session")?.optJSONObject("session") == null) {
+                sessionCookies.clear()
+                return false
+            }
+            return reconnectSession(token)
+        }
+        if (usesBetterAuth()) return false
         val res = emitAck("loginByToken", token) ?: run {
             _failure.value = ConnectionFailureReason.SERVER_UNREACHABLE
             _state.value = ConnectionState.Error
@@ -289,6 +339,59 @@ class KumaClient(
             _state.value = ConnectionState.AuthenticationFailed
         }
         return ok
+    }
+
+    private suspend fun usesBetterAuth(): Boolean = betterAuth ?: (
+        _compatibility.value.reportedVersion?.startsWith("3.") == true ||
+            authRequest("ok")?.optBoolean("ok") == true
+        ).also { betterAuth = it }
+
+    private suspend fun loginBetterAuth(username: String, password: String, code: String): LoginResult {
+        val signedIn = authRequest("sign-in/username", JSONObject()
+            .put("username", username).put("password", password).put("rememberMe", true))
+            ?: return LoginResult.Failure("Authentication request failed")
+        if (signedIn.optBoolean("twoFactorRedirect")) {
+            if (code.isBlank()) return LoginResult.TwoFactorRequired
+            val verified = authRequest("two-factor/verify-totp", JSONObject().put("code", code))
+            if (verified == null || verified.has("code")) return LoginResult.Failure("Two-factor authentication failed")
+        } else if (signedIn.has("code")) {
+            return LoginResult.Failure("Login failed")
+        }
+        val session = sessionCookies.sessionToken() ?: return LoginResult.Failure("Server did not issue a session")
+        return if (reconnectSession(session)) LoginResult.Success(session)
+        else LoginResult.Failure("Server did not authenticate the live connection")
+    }
+
+    private suspend fun reconnectSession(token: String): Boolean {
+        val s = socket ?: return false
+        jwt = token
+        s.disconnect()
+        _state.value = ConnectionState.Connecting
+        s.connect()
+        return withTimeoutOrNull(ACK_TIMEOUT_MS) {
+            state.first { it == ConnectionState.Authenticated || it == ConnectionState.AuthenticationFailed ||
+                it == ConnectionState.Error } == ConnectionState.Authenticated
+        } == true
+    }
+
+    private suspend fun authRequest(path: String, payload: JSONObject? = null): JSONObject? = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url("${baseUrl.trimEnd('/')}/api/auth/$path")
+            .header("Accept", "application/json")
+        headers.mapNotNull { it.normalizedOrNull() }.forEach { request.header(it.name, it.value) }
+        request.header("Origin", baseUrl.toHttpUrl().newBuilder().encodedPath("/")
+            .query(null).fragment(null).build().toString().trimEnd('/'))
+        payload?.let { request.post(it.toString().toRequestBody("application/json".toMediaType())) }
+        try {
+            val call = http.newCall(request.build())
+            call.timeout().timeout(15, TimeUnit.SECONDS)
+            call.execute().use { response ->
+                if (!response.isSuccessful) return@withContext null
+                val body = response.body?.string()?.takeIf { it.length <= 65_536 } ?: return@withContext null
+                runCatching { JSONObject(body) }.getOrNull()
+            }
+        } catch (_: IOException) {
+            null
+        }
     }
 
     suspend fun pauseMonitor(id: Int): Boolean = emitAck("pauseMonitor", id)?.optBoolean("ok") == true
@@ -676,6 +779,7 @@ class KumaClient(
         socket?.off()
         socket = null
         jwt = null
+        sessionCookies.clear()
         _monitors.value = emptyMap()
         _monitorListReady.value = false
         _managedPushNotifications.value = emptyList()

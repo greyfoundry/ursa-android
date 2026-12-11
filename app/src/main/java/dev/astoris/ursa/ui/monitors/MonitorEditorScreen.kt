@@ -85,6 +85,7 @@ import dev.astoris.ursa.core.network.MqttCheckType
 import dev.astoris.ursa.core.network.SftpAuthMethod
 import dev.astoris.ursa.core.network.SmtpSecurityMode
 import dev.astoris.ursa.core.network.SnmpVersion
+import dev.astoris.ursa.core.network.KumaVersion
 import dev.astoris.ursa.core.network.TcpExpectedTlsAlert
 import dev.astoris.ursa.core.network.WebSocketAuthMethod
 import dev.astoris.ursa.core.network.WebSocketOAuthAuthMethod
@@ -555,7 +556,7 @@ private fun MonitorForm(
             NtpFields(draft = draft, onDraftChange = onDraftChange)
         }
         if (definition?.codec == MonitorEditorCodec.SNMP) {
-            SnmpFields(draft = draft, onDraftChange = onDraftChange)
+            SnmpFields(draft = draft, onDraftChange = onDraftChange, compatibility = compatibility)
         }
         if (definition?.codec == MonitorEditorCodec.RABBITMQ) {
             RabbitmqFields(draft = draft, onDraftChange = onDraftChange)
@@ -610,7 +611,9 @@ private fun MonitorForm(
             SmtpFields(draft = draft, onDraftChange = onDraftChange)
         }
         if (draft.type == "port") {
-            TcpFields(draft = draft, onDraftChange = onDraftChange)
+            if (compatibility.version?.let { it >= KumaVersion(2, 5, 0) && it <= KumaVersion(2, 5, 7) } == true) {
+                TcpFields(draft = draft, onDraftChange = onDraftChange)
+            }
         }
         if (draft.type == "sftp") {
             SftpFields(draft = draft, onDraftChange = onDraftChange)
@@ -2334,6 +2337,7 @@ private fun BooleanEditorRow(checked: Boolean, label: String, onCheckedChange: (
 private fun SnmpFields(
     draft: MonitorDraft,
     onDraftChange: (MonitorDraft) -> Unit,
+    compatibility: KumaCompatibility,
 ) {
     var versionMenuOpen by remember { mutableStateOf(false) }
     val enabled = draft.snmpFieldsEditable
@@ -2359,7 +2363,12 @@ private fun SnmpFields(
             modifier = Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
         )
         ExposedDropdownMenu(expanded = versionMenuOpen, onDismissRequest = { versionMenuOpen = false }) {
-            listOf(SnmpVersion.V1, SnmpVersion.V2C).forEach { version ->
+            val versions = buildList {
+                add(SnmpVersion.V1)
+                add(SnmpVersion.V2C)
+                if (compatibility.version?.let { it >= KumaVersion(2, 5, 13) } == true) add(SnmpVersion.V3)
+            }
+            versions.forEach { version ->
                 DropdownMenuItem(
                     text = { Text(stringResource(version.labelRes)) },
                     onClick = {
@@ -2370,7 +2379,17 @@ private fun SnmpFields(
             }
         }
     }
-    SensitiveField(
+    if (draft.snmpVersion == SnmpVersion.V3) {
+        OutlinedTextField(
+            value = draft.snmpV3Username,
+            onValueChange = { onDraftChange(draft.copy(snmpV3Username = it.take(2_000))) },
+            label = { Text(stringResource(R.string.monitor_snmp_v3_username)) },
+            supportingText = { Text(stringResource(R.string.monitor_snmp_v3_help)) },
+            singleLine = true,
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    } else SensitiveField(
         value = draft.snmpCommunity,
         onValueChange = { onDraftChange(draft.copy(snmpCommunity = it.take(2_000))) },
         label = stringResource(R.string.monitor_snmp_community),
@@ -3136,6 +3155,7 @@ private fun validationMessage(error: MonitorDraftError): String = stringResource
         MonitorDraftError.GRPC_BODY_INVALID -> R.string.monitor_error_grpc_body
         MonitorDraftError.SNMP_HOST_INVALID -> R.string.monitor_error_snmp_host
         MonitorDraftError.SNMP_COMMUNITY_REQUIRED -> R.string.monitor_error_snmp_community
+        MonitorDraftError.SNMP_USERNAME_REQUIRED -> R.string.monitor_error_snmp_username
         MonitorDraftError.SNMP_OID_INVALID -> R.string.monitor_error_snmp_oid
         MonitorDraftError.SNMP_TIMEOUT_INVALID -> R.string.monitor_error_snmp_timeout
         MonitorDraftError.BROKER_TIMEOUT_INVALID -> R.string.monitor_error_broker_timeout

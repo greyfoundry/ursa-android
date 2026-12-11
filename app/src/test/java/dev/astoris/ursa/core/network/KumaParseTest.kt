@@ -21,6 +21,17 @@ class KumaParseTest {
 
     private fun obj(json: String) = Json.parseToJsonElement(json).jsonObject
 
+    @Test fun batch_heartbeats_keep_only_rows_belonging_to_each_monitor() {
+        val rows = KumaParse.beatLists(obj("""{
+            "1":[{"monitor_id":1,"status":0,"time":"2026-12-11 12:00:00"},
+                   {"monitor_id":2,"status":1,"time":"2026-12-11 12:00:00"}],
+            "2":[],"bad":[],"3":null
+        }"""))
+        assertEquals(setOf(1, 2), rows.keys)
+        assertEquals(MonitorStatus.DOWN, rows.getValue(1).single().status)
+        assertTrue(rows.getValue(2).isEmpty())
+    }
+
     @Test fun info_extracts_trimmed_server_version() {
         assertEquals("2.5.5", KumaParse.serverVersion(obj("""{"version":" 2.5.5 "}""")))
         assertNull(KumaParse.serverVersion(obj("""{"latestVersion":"2.5.5"}""")))

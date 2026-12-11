@@ -8,6 +8,17 @@ import org.junit.Test
 
 class KumaCapabilitiesTest {
 
+    @Test fun onlyTheExplicitlyTestedPreviewEnablesWrites() {
+        val preview = KumaCapabilities.evaluate("3.0.0-beta.4")
+        assertTrue(preview.writesVerified)
+        assertTrue(preview.supports(KumaFeature.SFTP_SCHEMA))
+        assertTrue(MonitorEditorRegistry.createVerified("manual", preview))
+        assertTrue(MonitorEditorRegistry.writeVerified("snmp", preview))
+        assertFalse(KumaCapabilities.evaluate("3.0.0-beta.3").writesVerified)
+        assertFalse(KumaCapabilities.evaluate("3.0.0-beta.5").writesVerified)
+        assertFalse(KumaCapabilities.evaluate("3.0.0").writesVerified)
+    }
+
     @Test fun parsesOnlyCompleteStableVersions() {
         assertEquals(KumaVersion(2, 5, 5), KumaVersion.parse(" 2.5.5 "))
         assertNull(KumaVersion.parse("2.5"))
@@ -38,7 +49,7 @@ class KumaCapabilitiesTest {
 
     @Test fun olderAndNewerStableVersionsAreReadOnlyUnverified() {
         val older = KumaCapabilities.evaluate("2.3.1")
-        val newer = KumaCapabilities.evaluate("2.5.8")
+        val newer = KumaCapabilities.evaluate("2.5.14")
 
         assertEquals(KumaCompatibilityTier.UNVERIFIED_OLDER, older.tier)
         assertEquals(KumaCompatibilityTier.UNVERIFIED_NEWER, newer.tier)
@@ -88,6 +99,7 @@ class KumaCapabilitiesTest {
         assertTrue(v256.writesVerified)
         assertTrue(v257.supports(KumaFeature.SFTP_SCHEMA))
         assertTrue(v257.writesVerified)
+        for (patch in 8..13) assertTrue(KumaCapabilities.evaluate("2.5.$patch").writesVerified)
         assertFalse(MonitorTypeCatalog.creatableFor(v253).any { it.key == "sftp" })
         assertTrue(MonitorTypeCatalog.creatableFor(v250).any { it.key == "system-service" })
         assertTrue(MonitorTypeCatalog.creatableFor(v250).any { it.key == "pm2" })
