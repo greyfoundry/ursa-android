@@ -6,7 +6,7 @@ buildscript {
     dependencies {
         // AGP 9.x ships built-in Kotlin but bundles an older KGP; raise it so the
         // Compose compiler plugin (2.4.21) matches the built-in Kotlin compiler.
-        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.21")
+        classpath("org.jetbrains.kotlin:kotlin-gradle-plugin:2.5.0")
     }
 }
 
